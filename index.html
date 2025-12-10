@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Panel de Inventario — Trifusion Technologies</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Firebase SDK compat -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js"></script>
+
+  <!-- XLSX -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Chart.js para dashboard -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #020617;
+      --card: #0b1120;
+      --border: #1f2937;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59,130,246,.15);
+      --text: #f9fafb;
+      --muted: #9ca3af;
+      --danger: #ef4444;
+      --shadow-soft: 0 18px 40px rgba(15,23,42,0.85);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0, #020617 52%, #020617 100%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      background: rgba(15,23,42,0.96);
+      border-bottom: 1px solid rgba(31,41,55,0.9);
+      padding: 14px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(18px);
+    }
+
+    header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    header h2::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #22c55e;
+      box-shadow: 0 0 12px rgba(34,197,94,.9);
+    }
+
+    #userInfo {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-right: 12px;
+    }
+
+    #sessionActions button {
+      cursor: pointer;
+    }
+
+    .hidden { display: none !important; }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 18px 16px 40px;
+    }
+
+    .card {
+      background: radial-gradient(circle at top left, rgba(15,118,255,0.15) 0, var(--card) 46%, #020617 120%);
+      border-radius: 16px;
+      padding: 18px 18px 16px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-soft);
+      margin-bottom: 18px;
+    }
+
+    .card h3 {
+      margin-top: 0;
+      margin-bottom: 10px;
+      font-size: 0.98rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card h3::before {
+      content: "";
+      width: 6px;
+      height: 18px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #3b82f6, #22c55e);
+    }
+
+    input, button, select {
+      font-family: inherit;
+      font-size: 0.85rem;
+      border-radius: 9px;
+      border: none;
+      outline: none;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 9px 10px;
+      background: #020617;
+      color: var(--text);
+      border: 1px solid #1f2937;
+    }
+
+    input::placeholder {
+      color: #6b7280;
+    }
+
+    button {
+      padding: 9px 14px;
+      background: var(--accent);
+      color: white;
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: 999px;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 10px 24px rgba(37,99,235,0.6);
+    }
+
+    button:hover {
+      filter: brightness(1.05);
+      transform: translateY(-0.5px);
+    }
+
+    button.secondary {
+      background: #111827;
+      border: 1px solid #374151;
+      box-shadow: none;
+    }
+
+    button.danger {
+      background: var(--danger);
+      box-shadow: 0 10px 24px rgba(248,113,113,0.5);
+    }
+
+    /* Login */
+    #loginView label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: block;
+      margin-top: 6px;
+    }
+
+    /* Grid layout interior */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 18px;
+    }
+
+    @media (max-width: 960px) {
+      .grid-2 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    /* Dashboard */
+    #totalProductosLabel {
+      font-size: 0.85rem;
+      color: #a5b4fc;
+      margin-bottom: 6px;
+    }
+
+    /* Inventario: toolbar + cards */
+    .inventario-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .inventario-title {
+      font-size: 0.95rem;
+      font-weight: 500;
+    }
+
+    .inventario-count {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+
+    .toolbar .search-wrapper {
+      flex: 1 1 220px;
+      position: relative;
+    }
+
+    .toolbar .search-wrapper input {
+      padding-left: 30px;
+    }
+
+    .toolbar .search-wrapper span {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.8rem;
+      color: #6b7280;
+    }
+
+    .toolbar select {
+      flex: 0 0 150px;
+    }
+
+    .toolbar button {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+
+    /* Cards grid */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .product-card {
+      background: #020617;
+      border-radius: 14px;
+      border: 1px solid #1f2937;
+      padding: 12px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 140px;
+      transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+    }
+
+    .product-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 30px rgba(15,23,42,0.9);
+      border-color: rgba(59,130,246,0.7);
+    }
+
+    .product-name {
+      font-size: 0.9rem;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+
+    .product-description {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      max-height: 52px;
+      overflow: hidden;
+    }
+
+    .product-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    .price-pill {
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #bfdbfe;
+    }
+
+    .code-text {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .date-text {
+      font-size: 0.72rem;
+      color: #6b7280;
+    }
+
+    .product-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .product-actions button {
+      flex: 1 1 0;
+      padding: 6px 8px;
+      font-size: 0.78rem;
+      box-shadow: none;
+    }
+
+    .product-actions button.secondary {
+      border-radius: 8px;
+    }
+
+    /* Paginación */
+    .pagination {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .pagination button {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      box-shadow: none;
+    }
+
+    /* Modal edición */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 40;
+      backdrop-filter: blur(10px);
+    }
+
+    .modal {
+      background: #020617;
+      border-radius: 18px;
+      padding: 18px 18px 14px;
+      width: 100%;
+      max-width: 430px;
+      border: 1px solid #1f2937;
+      box-shadow: 0 24px 60px rgba(15,23,42,1);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .modal-header h3 {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: #9ca3af;
+      cursor: pointer;
+      padding: 0;
+      font-size: 1.1rem;
+      box-shadow: none;
+    }
+
+    .modal label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: block;
+      margin-top: 8px;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .modal-footer button {
+      padding-inline: 14px;
+      font-size: 0.8rem;
+    }
+
+    @media (max-width: 600px) {
+      .modal {
+        margin: 0 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h2>Trifusion Technologies — Panel de Inventario</h2>
+  <div id="userInfo" class="hidden">
+    <span id="userEmail"></span>
+  </div>
+  <div id="sessionActions">Cargando...</div>
+</header>
+
+<div class="container">
+
+  <!-- LOGIN -->
+  <div id="loginView" class="card">
+    <h3>Inicio de sesión</h3>
+    <label>Correo</label>
+    <input id="emailLogin" type="email" placeholder="admin@correo.com" />
+    <label>Contraseña</label>
+    <input id="passwordLogin" type="password" placeholder="********" />
+    <button onclick="login()">Entrar</button>
+  </div>
+
+  <!-- APP -->
+  <div id="appView" class="hidden">
+
+    <div class="grid-2">
+      <!-- DASHBOARD -->
+      <div class="card">
+        <h3>Dashboard</h3>
+        <div id="totalProductosLabel">Total de productos: 0 (mostrando 0)</div>
+        <canvas id="chartProductos" height="120"></canvas>
+      </div>
+
+      <!-- IMPORTAR / EXPORTAR -->
+      <div class="card">
+        <h3>Importar / Exportar</h3>
+        <p style="font-size:0.78rem; color:var(--muted); margin-top:0;">
+          Formato sugerido columnas Excel:
+          <strong>id, name, description, price, code, createdAt</strong>
+        </p>
+        <input type="file" id="excelFile" accept=".xlsx" />
+        <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+          <button onclick="importarExcel()" style="background:#10b981;">Importar Excel</button>
+          <button onclick="exportarExcel()" style="background:#f59e0b;">Exportar Excel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- INVENTARIO -->
+    <div class="card">
+      <div class="inventario-header">
+        <div>
+          <div class="inventario-title">Inventario</div>
+          <div class="inventario-count" id="inventarioCountText">0 productos</div>
+        </div>
+        <button class="secondary" onclick="abrirModalNuevo()">+ Nuevo producto</button>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-wrapper">
+          <span>🔍</span>
+          <input id="searchInput" type="text" placeholder="Buscar por nombre o descripción..." oninput="buscarProductos()" />
+        </div>
+        <select id="filterPrice" onchange="buscarProductos()">
+          <option value="">Precio</option>
+          <option value="asc">Menor a mayor</option>
+          <option value="desc">Mayor a menor</option>
+        </select>
+        <select id="filterDate" onchange="buscarProductos()">
+          <option value="">Fecha</option>
+          <option value="new">Más recientes</option>
+          <option value="old">Más antiguos</option>
+        </select>
+      </div>
+
+      <div id="cardsContainer" class="cards-grid">
+        <!-- Cards generadas por app.js -->
+      </div>
+
+      <div class="pagination">
+        <span id="pageInfo">Página 1</span>
+        <button class="secondary" onclick="anteriorPagina()">Anterior</button>
+        <button class="secondary" onclick="siguientePagina()">Siguiente</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL DE CREAR / EDITAR PRODUCTO -->
+<div id="modalOverlay" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modalTitle">Nuevo producto</h3>
+      <button class="modal-close" onclick="cerrarModal()">✕</button>
+    </div>
+
+    <input type="hidden" id="modalPid" />
+
+    <label>Nombre</label>
+    <input id="modalNombre" placeholder="Nombre del producto" />
+
+    <label>Descripción</label>
+    <input id="modalDescripcion" placeholder="Descripción corta" />
+
+    <label>Precio</label>
+    <input id="modalPrecio" type="number" placeholder="Precio" />
+
+    <label>Código interno</label>
+    <input id="modalCodigo" placeholder="Código o SKU" />
+
+    <div class="modal-footer">
+      <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+      <button onclick="guardarProductoDesdeModal()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- SCRIPTS LÓGICA -->
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+<script src="excel.js"></script>
+
+</body>
+</html>
